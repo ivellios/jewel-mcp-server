@@ -1,15 +1,19 @@
-import pytest
 import os
 from unittest.mock import patch
+
+import pytest
 
 
 @pytest.fixture
 def mock_env_vars():
     """Mock environment variables for testing."""
-    with patch.dict(os.environ, {
-        'JEWEL_API_BASE_URL': 'https://test-api.jewel.com',
-        'JEWEL_API_TOKEN': 'test-token-12345'
-    }):
+    with patch.dict(
+        os.environ,
+        {
+            "JEWEL_API_BASE_URL": "https://test-api.jewel.com",
+            "JEWEL_API_TOKEN": "test-token-12345",
+        },
+    ):
         yield
 
 
@@ -21,25 +25,20 @@ def sample_game_data():
             "name": "Test Game 1",
             "platforms_meta_data": [
                 {"platform": {"name": "PC"}},
-                {"platform": {"name": "PlayStation 5"}}
-            ]
+                {"platform": {"name": "PlayStation 5"}},
+            ],
         },
         {
             "name": "Test Game 2",
             "platforms_meta_data": [
                 {"platform": {"name": "Steam"}},
-                {"platform": {"name": "Epic Games Store"}}
-            ]
-        }
+                {"platform": {"name": "Epic Games Store"}},
+            ],
+        },
     ]
 
 
 @pytest.fixture
 def empty_platform_game_data():
     """Sample game data with empty platforms for testing edge cases."""
-    return [
-        {
-            "name": "Test Game No Platforms",
-            "platforms_meta_data": []
-        }
-    ]
+    return [{"name": "Test Game No Platforms", "platforms_meta_data": []}]

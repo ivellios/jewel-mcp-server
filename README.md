@@ -1,5 +1,7 @@
 # Jewel MCP Server
 
+[![CI](https://github.com/ivellios/jewel-mcp-server/actions/workflows/ci.yml/badge.svg)](https://github.com/ivellios/jewel-mcp-server/actions/workflows/ci.yml)
+
 A Model Context Protocol (MCP) server that provides access to the Jewel game database, allowing you to search for games and view platform ownership information.
 
 ## Features
@@ -128,7 +130,7 @@ Search for games in the Jewel database.
 **Parameters:**
 - `query` (string): Game name or partial name with intelligent query processing:
   - **Single word**: Searched as-is (e.g., "witcher" → "witcher")
-  - **Two words**: Searched as-is (e.g., "witcher 3" → "witcher 3") 
+  - **Two words**: Searched as-is (e.g., "witcher 3" → "witcher 3")
   - **Three+ words**: Filters out short words (≤3 chars), splits remaining words (e.g., "the witcher 2" → "witcher")
   - **Multiple games**: Separate with commas, each processed according to above rules
   - **Deduplication**: Duplicate keywords are automatically removed
@@ -136,7 +138,7 @@ Search for games in the Jewel database.
 **Examples:**
 ```
 "witcher" → searches for: witcher
-"witcher 3" → searches for: witcher 3  
+"witcher 3" → searches for: witcher 3
 "the witcher 2" → searches for: witcher
 "witcher,cyberpunk,the abyss" → searches for: witcher,cyberpunk,the abyss
 "the witcher 2,cyberpunk,the witcher 3" → searches for: witcher,cyberpunk
@@ -172,17 +174,43 @@ Searches for games matching the provided query with intelligent preprocessing.
 ### Running Tests
 ```bash
 # Install test dependencies first
-uv add --dev pytest pytest-asyncio httpx
+uv sync
 
 # Run tests
 pytest
+
+# Run tests with coverage
+pytest --cov=main --cov-report=term-missing
 ```
+
+### Code Quality
+This project uses pre-commit hooks and GitHub Actions to ensure code quality:
+
+```bash
+# Install pre-commit hooks (run once)
+uv run pre-commit install
+
+# Run pre-commit on all files manually
+uv run pre-commit run --all-files
+
+# Run just ruff checks
+uv run ruff check .
+uv run ruff format .
+```
+
+### Continuous Integration
+The project uses GitHub Actions for automated testing:
+
+- **Code Quality**: Runs `ruff check` and `ruff format --check` on Python 3.12 and 3.13
+- **Testing**: Executes the full test suite with coverage reporting
+- **Pre-commit**: Validates all pre-commit hooks pass
+- **Coverage**: Publishes coverage reports on pull requests (minimum 80% for green status)
 
 ### Code Structure
 - `main.py`: Main server implementation with FastMCP
 - `make_jewel_request()`: HTTP client function for API requests
 - `normalize_query()`: Query preprocessing function that filters and normalizes search terms
-- `format_games_list()`: Game results formatting function 
+- `format_games_list()`: Game results formatting function
 - `search_game()`: MCP tool for game searching with intelligent query processing
 
 ## Troubleshooting
