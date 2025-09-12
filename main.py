@@ -17,7 +17,7 @@ async def make_jewel_request(url: str) -> dict[str, Any] | None:
     """Make a request to the Jewel API with proper error handling."""
     headers = {
         "User-Agent": USER_AGENT,
-        "Accept": "application/json",``
+        "Accept": "application/json",
         "Authorization": f"Bearer {JEWEL_API_TOKEN}"
     }
     async with httpx.AsyncClient() as client:
