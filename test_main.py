@@ -423,7 +423,11 @@ class TestIntegration:
 
             # Verify the API was called correctly - 3+ words get filtered
             call_args = mock_client.return_value.__aenter__.return_value.get.call_args
-            assert f"{JEWEL_API_BASE}/games/?search=Final,Fantasy" in call_args[0]
+            url = call_args[0][0]
+            assert f"{JEWEL_API_BASE}/games/?search=" in url
+            search_params = url.split("search=")[1]
+            keywords = search_params.split(",")
+            assert set(keywords) == {"Final", "Fantasy"}
 
             # Verify headers
             headers = call_args[1]["headers"]
