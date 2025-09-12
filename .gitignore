@@ -9,5 +9,21 @@ wheels/
 # Virtual environments
 .venv
 
-
+# Test and coverage files
 .coverage
+coverage.xml
+.pytest_cache/
+htmlcov/
+
+# Pre-commit
+.pre-commit-cache/
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Environment files
+.env
+.env.local
