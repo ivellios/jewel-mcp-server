@@ -22,7 +22,7 @@ class TestMakeJewelRequest:
     """Test the make_jewel_request function."""
 
     @pytest.mark.asyncio
-    async def test_successful_request(self):
+    async def test_successful_request(self, mock_context):
         """Test successful API request."""
         mock_response_data = {"games": ["test_game"]}
 
@@ -35,13 +35,15 @@ class TestMakeJewelRequest:
                 return_value=mock_response
             )
 
-            result = await make_jewel_request("https://test-api.com/games")
+            result = await make_jewel_request(
+                "https://test-api.com/games", mock_context
+            )
 
             assert result == mock_response_data
             mock_client.return_value.__aenter__.return_value.get.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_request_with_correct_headers(self):
+    async def test_request_with_correct_headers(self, mock_context):
         """Test that request includes correct headers."""
         with patch("httpx.AsyncClient") as mock_client:
             mock_response = MagicMock()
@@ -52,7 +54,7 @@ class TestMakeJewelRequest:
                 return_value=mock_response
             )
 
-            await make_jewel_request("https://test-api.com/games")
+            await make_jewel_request("https://test-api.com/games", mock_context)
 
             call_args = mock_client.return_value.__aenter__.return_value.get.call_args
             headers = call_args[1]["headers"]
@@ -62,7 +64,7 @@ class TestMakeJewelRequest:
             assert headers["Authorization"] == f"Bearer {JEWEL_API_TOKEN}"
 
     @pytest.mark.asyncio
-    async def test_request_timeout(self):
+    async def test_request_timeout(self, mock_context):
         """Test that request includes proper timeout."""
         with patch("httpx.AsyncClient") as mock_client:
             mock_response = MagicMock()
@@ -73,13 +75,13 @@ class TestMakeJewelRequest:
                 return_value=mock_response
             )
 
-            await make_jewel_request("https://test-api.com/games")
+            await make_jewel_request("https://test-api.com/games", mock_context)
 
             call_args = mock_client.return_value.__aenter__.return_value.get.call_args
             assert call_args[1]["timeout"] == 30.0
 
     @pytest.mark.asyncio
-    async def test_http_error(self):
+    async def test_http_error(self, mock_context):
         """Test handling of HTTP errors."""
         with patch("httpx.AsyncClient") as mock_client:
             mock_response = MagicMock()
@@ -92,10 +94,10 @@ class TestMakeJewelRequest:
             )
 
             with pytest.raises(RuntimeError):
-                await make_jewel_request("https://test-api.com/games")
+                await make_jewel_request("https://test-api.com/games", mock_context)
 
     @pytest.mark.asyncio
-    async def test_connection_error(self):
+    async def test_connection_error(self, mock_context):
         """Test handling of connection errors."""
         with patch("httpx.AsyncClient") as mock_client:
             mock_client.return_value.__aenter__.return_value.get = AsyncMock(
@@ -103,10 +105,10 @@ class TestMakeJewelRequest:
             )
 
             with pytest.raises(RuntimeError):
-                await make_jewel_request("https://test-api.com/games")
+                await make_jewel_request("https://test-api.com/games", mock_context)
 
     @pytest.mark.asyncio
-    async def test_timeout_error(self):
+    async def test_timeout_error(self, mock_context):
         """Test handling of timeout errors."""
         with patch("httpx.AsyncClient") as mock_client:
             mock_client.return_value.__aenter__.return_value.get = AsyncMock(
@@ -114,7 +116,7 @@ class TestMakeJewelRequest:
             )
 
             with pytest.raises(RuntimeError):
-                await make_jewel_request("https://test-api.com/games")
+                await make_jewel_request("https://test-api.com/games", mock_context)
 
 
 class TestNormalizeQuery:
@@ -180,7 +182,7 @@ class TestSearchGame:
     """Test the search_game MCP tool function."""
 
     @pytest.mark.asyncio
-    async def test_single_game_search_success(self):
+    async def test_single_game_search_success(self, mock_context):
         """Test searching for a single game successfully."""
         mock_games_data = [
             {
@@ -193,14 +195,14 @@ class TestSearchGame:
         ]
 
         with patch("main.make_jewel_request", return_value=mock_games_data):
-            result = await search_game("Cyberpunk 2077")
+            result = await search_game("Cyberpunk 2077", mock_context)
 
             assert "Cyberpunk 2077" in str(result)
             assert "PC" in str(result)
             assert "PlayStation 5" in str(result)
 
     @pytest.mark.asyncio
-    async def test_multiple_games_search_success(self):
+    async def test_multiple_games_search_success(self, mock_context):
         """Test searching for multiple games successfully."""
         mock_games_data = [
             {
@@ -214,7 +216,7 @@ class TestSearchGame:
         ]
 
         with patch("main.make_jewel_request", return_value=mock_games_data):
-            result = await search_game("Cyberpunk 2077, Witcher 3")
+            result = await search_game("Cyberpunk 2077, Witcher 3", mock_context)
 
             assert "Cyberpunk 2077" in str(result)
             assert "The Witcher 3" in str(result)
@@ -222,10 +224,10 @@ class TestSearchGame:
             assert "Steam" in str(result)
 
     @pytest.mark.asyncio
-    async def test_search_query_normalization(self):
+    async def test_search_query_normalization(self, mock_context):
         """Test that search query is properly normalized."""
         with patch("main.make_jewel_request", return_value=[]) as mock_request:
-            await search_game("the witcher 2,cyberpunk,the witcher 3")
+            await search_game("the witcher 2,cyberpunk,the witcher 3", mock_context)
 
             # Verify the API was called with normalized and deduplicated query
             call_args = mock_request.call_args[0]
@@ -238,35 +240,35 @@ class TestSearchGame:
             assert set(keywords) == {"witcher", "cyberpunk"}
 
     @pytest.mark.asyncio
-    async def test_search_api_failure(self):
+    async def test_search_api_failure(self, mock_context):
         """Test handling when API request fails."""
         with patch("httpx.AsyncClient.get", side_effect=httpx.ConnectError):
-            result = await search_game("Some Game")
+            result = await search_game("Some Game", mock_context)
 
             assert "Failed to make request" in result
 
     @pytest.mark.asyncio
-    async def test_empty_games_result(self):
+    async def test_empty_games_result(self, mock_context):
         """Test handling when no games are found."""
         with patch("main.make_jewel_request", return_value=[]):
-            result = await search_game("Nonexistent Game")
+            result = await search_game("Nonexistent Game", mock_context)
             assert result == []
 
     @pytest.mark.asyncio
-    async def test_correct_api_url_construction(self):
+    async def test_correct_api_url_construction(self, mock_context):
         """Test that the API URL is constructed correctly."""
         with patch("main.make_jewel_request", return_value=[]) as mock_request:
-            await search_game("Test Query")
+            await search_game("Test Query", mock_context)
 
             # Two words should remain unchanged
             expected_url = f"{JEWEL_API_BASE}/games/?search=Test Query"
-            mock_request.assert_called_once_with(expected_url)
+            mock_request.assert_called_once_with(expected_url, ctx=mock_context)
 
     @pytest.mark.asyncio
-    async def test_keyword_filtering_logic(self):
+    async def test_keyword_filtering_logic(self, mock_context):
         """Test that keywords shorter than 4 characters are filtered out from long queries."""
         with patch("main.make_jewel_request", return_value=[]) as mock_request:
-            await search_game("The Legend of Zelda")
+            await search_game("The Legend of Zelda", mock_context)
 
             # "The" (3 chars), "of" (2 chars) should be filtered out
             # Only "Legend" and "Zelda" (>3 chars) should remain
@@ -297,7 +299,7 @@ class TestIntegration:
     """Integration tests combining multiple components."""
 
     @pytest.mark.asyncio
-    async def test_full_search_flow(self):
+    async def test_full_search_flow(self, mock_context):
         """Test the complete search flow from query to formatted result."""
         mock_games_data = [
             {
@@ -319,7 +321,7 @@ class TestIntegration:
                 return_value=mock_response
             )
 
-            result = await search_game("Final Fantasy XIV")
+            result = await search_game("Final Fantasy XIV", mock_context)
 
             # Verify the complete flow
             assert "Final Fantasy XIV" in str(result)
@@ -329,7 +331,11 @@ class TestIntegration:
 
             # Verify the API was called correctly - 3+ words get filtered
             call_args = mock_client.return_value.__aenter__.return_value.get.call_args
-            url = call_args[0][0]
+            # Check if there are positional arguments or only keyword arguments
+            if call_args[0]:
+                url = call_args[0][0]
+            else:
+                url = call_args[1]["url"]
             assert f"{JEWEL_API_BASE}/games/?search=" in url
             search_params = url.split("search=")[1]
             keywords = search_params.split(",")

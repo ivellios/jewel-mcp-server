@@ -2,7 +2,7 @@ import os
 from typing import Any
 
 import httpx
-from fastmcp import FastMCP
+from fastmcp import Context, FastMCP
 
 # Initialize FastMCP server
 mcp = FastMCP("Jewel")
@@ -13,19 +13,35 @@ JEWEL_API_TOKEN = os.getenv("JEWEL_API_TOKEN")
 USER_AGENT = "jewel-mcp-app/1.0"
 
 
-async def make_jewel_request(url: str) -> list[dict[str, Any]]:
+async def make_jewel_request(
+    url: str, ctx: Context, method: str = "get", data: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
     """Make a request to the Jewel API with proper error handling."""
     headers = {
         "User-Agent": USER_AGENT,
         "Accept": "application/json",
         "Authorization": f"Bearer {JEWEL_API_TOKEN}",
     }
+
+    call_params: dict[str, Any] = {
+        "url": url,
+        "headers": headers,
+        "timeout": 30.0,
+    }
+
+    if method == "post":
+        call_params["json"] = data
+
     async with httpx.AsyncClient() as client:
         try:
-            response = await client.get(url, headers=headers, timeout=30.0)
+            await ctx.info(
+                f"Making request to the Jewel API: {url} with method {method}"
+            )
+            response = await getattr(client, method)(**call_params)
             response.raise_for_status()
             return response.json()
         except Exception as e:
+            await ctx.error(f"Failed to make request to the Jewel API: {str(e)}")
             raise RuntimeError("Failed to make request to the Jewel API") from e
 
 
@@ -61,8 +77,18 @@ async def normalize_query(query: str) -> list[str]:
     return list(set(keywords))
 
 
+async def search_game_in_db(query: str, ctx: Context) -> list[dict[str, Any]] | str:
+    search_query = ",".join(await normalize_query(query))
+
+    url: str = f"{JEWEL_API_BASE}/games/?search={search_query}"
+    try:
+        return await make_jewel_request(url, ctx=ctx)
+    except RuntimeError as e:
+        return str(e)
+
+
 @mcp.tool
-async def search_game(query: str) -> list[dict[str, Any]] | str:
+async def search_game(query: str, ctx: Context) -> list[dict[str, Any]] | str:
     """Search for a game on the Jewel database.
     Will return a JSON list of matching games with platforms on which the game is already owned.
 
@@ -78,11 +104,61 @@ async def search_game(query: str) -> list[dict[str, Any]] | str:
         the witcher 2,cyberpunk,the witcher 3 -> resulting query: witcher,cyberpunk
         LEGO The Skywalkers Saga,PEAK -> resulting query: LEGO,Skywalkers,Saga,PEAK
     """
-    search_query = ",".join(await normalize_query(query))
+    return await search_game_in_db(query, ctx)
 
-    url: str = f"{JEWEL_API_BASE}/games/?search={search_query}"
+
+@mcp.tool
+async def get_vendors(ctx: Context) -> list[str] | str:
+    """Returns a list of vendors already available in the database."""
+    url: str = f"{JEWEL_API_BASE}/vendors/"
     try:
-        return await make_jewel_request(url)
+        vendors = await make_jewel_request(url, ctx=ctx)
+        return [vendor["name"] for vendor in vendors]
+    except RuntimeError as e:
+        return str(e)
+
+
+@mcp.tool
+async def get_platforms(ctx: Context) -> list[str] | str:
+    """Returns a list of all platforms already available in the database."""
+    url: str = f"{JEWEL_API_BASE}/platforms/"
+    try:
+        platforms = await make_jewel_request(url, ctx=ctx)
+        return [platform["name"] for platform in platforms]
+    except RuntimeError as e:
+        return str(e)
+
+
+@mcp.tool
+async def add_game(
+    name: str, platform: str, vendor: str, price: float, ctx: Context
+) -> list[dict[str, Any]] | str:
+    """Add a new game to the Jewel database. The game will be added as a new one
+    with a current date as a date of purchase.
+
+    Returns search result for the game name after it being added.
+
+    Args:
+        name (str): Name of the game
+        platform (str): Name of the platform on which the game is available. If missing, a new one will be created.
+        vendor (str): Name of the vendor from which the game was purchased. If missing, a new one will be created.
+        price (float): Price of the game for which the purchase was made
+    """
+
+    url: str = f"{JEWEL_API_BASE}/games/"
+    try:
+        _ = await make_jewel_request(
+            url,
+            ctx=ctx,
+            method="post",
+            data={
+                "name": name,
+                "platform_name": platform,
+                "vendor_name": vendor,
+                "price": price,
+            },
+        )
+        return await search_game_in_db(name, ctx=ctx)
     except RuntimeError as e:
         return str(e)
 
