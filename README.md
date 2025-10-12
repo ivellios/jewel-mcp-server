@@ -207,11 +207,18 @@ The project uses GitHub Actions for automated testing:
 - **Coverage**: Publishes coverage reports on pull requests (minimum 80% for green status)
 
 ### Code Structure
-- `main.py`: Main server implementation with FastMCP
+- `main.py`: Main server implementation with FastMCP 2.0
 - `make_jewel_request()`: HTTP client function for API requests
 - `normalize_query()`: Query preprocessing function that filters and normalizes search terms
 - `format_games_list()`: Game results formatting function
 - `search_game()`: MCP tool for game searching with intelligent query processing
+
+### FastMCP 2.0
+This project uses FastMCP 2.0, the fast, Pythonic way to build MCP servers. FastMCP provides:
+- Simple decorator-based API for defining tools
+- Built-in stdio transport (default)
+- Production-ready features and enterprise support
+- Easy testing with built-in client utilities
 
 ## Troubleshooting
 

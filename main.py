@@ -3,7 +3,7 @@ import os
 from typing import Any
 
 import httpx
-from mcp.server.fastmcp import FastMCP
+from fastmcp import FastMCP
 
 # Initialize FastMCP server
 mcp = FastMCP("Jewel")
@@ -80,7 +80,7 @@ async def format_games_list(query: str, games: list[dict[str, Any]]) -> str:
     return games_fmt
 
 
-@mcp.tool()
+@mcp.tool
 async def search_game(query: str) -> str:
     """Search for a game on the Jewel database.
     Will return a list of matching games with platforms on which the game is already owned.
@@ -111,4 +111,4 @@ async def search_game(query: str) -> str:
 
 if __name__ == "__main__":
     # Initialize and run the server
-    mcp.run(transport="stdio")
+    mcp.run()
