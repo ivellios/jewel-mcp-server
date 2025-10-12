@@ -11,8 +11,12 @@ from main import (
     format_games_list,
     make_jewel_request,
     normalize_query,
-    search_game,
 )
+
+# Import the decorated function and extract the underlying function
+from main import search_game as search_game_tool
+
+search_game = search_game_tool.fn
 
 
 class TestMakeJewelRequest:
