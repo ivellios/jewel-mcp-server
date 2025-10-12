@@ -8,7 +8,6 @@ from main import (
     JEWEL_API_BASE,
     JEWEL_API_TOKEN,
     USER_AGENT,
-    format_games_list,
     make_jewel_request,
     normalize_query,
 )
@@ -92,9 +91,8 @@ class TestMakeJewelRequest:
                 return_value=mock_response
             )
 
-            result = await make_jewel_request("https://test-api.com/games")
-
-            assert result is None
+            with pytest.raises(RuntimeError):
+                await make_jewel_request("https://test-api.com/games")
 
     @pytest.mark.asyncio
     async def test_connection_error(self):
@@ -104,9 +102,8 @@ class TestMakeJewelRequest:
                 side_effect=httpx.ConnectError("Connection failed")
             )
 
-            result = await make_jewel_request("https://test-api.com/games")
-
-            assert result is None
+            with pytest.raises(RuntimeError):
+                await make_jewel_request("https://test-api.com/games")
 
     @pytest.mark.asyncio
     async def test_timeout_error(self):
@@ -116,9 +113,8 @@ class TestMakeJewelRequest:
                 side_effect=httpx.TimeoutException("Request timeout")
             )
 
-            result = await make_jewel_request("https://test-api.com/games")
-
-            assert result is None
+            with pytest.raises(RuntimeError):
+                await make_jewel_request("https://test-api.com/games")
 
 
 class TestNormalizeQuery:
@@ -180,72 +176,6 @@ class TestNormalizeQuery:
         assert result == ["witcher"]
 
 
-class TestFormatGamesList:
-    """Test the format_games_list function."""
-
-    @pytest.mark.asyncio
-    async def test_single_game_formatting(self):
-        """Test formatting a single game."""
-        games = [
-            {
-                "name": "Cyberpunk 2077",
-                "platforms_meta_data": [
-                    {"platform": {"name": "PC"}},
-                    {"platform": {"name": "PlayStation 5"}},
-                ],
-            }
-        ]
-
-        result = await format_games_list("cyberpunk", games)
-
-        assert "Looking for a game cyberpunk" in result
-        assert "Cyberpunk 2077 (PC, PlayStation 5)" in result
-
-    @pytest.mark.asyncio
-    async def test_multiple_games_formatting(self):
-        """Test formatting multiple games."""
-        games = [
-            {"name": "Game 1", "platforms_meta_data": [{"platform": {"name": "PC"}}]},
-            {
-                "name": "Game 2",
-                "platforms_meta_data": [{"platform": {"name": "Steam"}}],
-            },
-        ]
-
-        result = await format_games_list("test", games)
-
-        assert "Looking for a game test" in result
-        assert "Game 1 (PC)" in result
-        assert "Game 2 (Steam)" in result
-
-    @pytest.mark.asyncio
-    async def test_empty_platforms_formatting(self):
-        """Test formatting game with no platforms."""
-        games = [{"name": "Test Game", "platforms_meta_data": []}]
-
-        result = await format_games_list("test", games)
-
-        assert "Test Game ()" in result
-
-    @pytest.mark.asyncio
-    async def test_missing_platform_names(self):
-        """Test handling missing platform names."""
-        games = [
-            {
-                "name": "Test Game",
-                "platforms_meta_data": [
-                    {"platform": {}},  # Missing 'name' key
-                    {"platform": {"name": "PC"}},
-                ],
-            }
-        ]
-
-        # This will currently fail due to the bug in format_games_list
-        # The function doesn't filter None values properly
-        with pytest.raises(TypeError):
-            await format_games_list("test", games)
-
-
 class TestSearchGame:
     """Test the search_game MCP tool function."""
 
@@ -265,8 +195,9 @@ class TestSearchGame:
         with patch("main.make_jewel_request", return_value=mock_games_data):
             result = await search_game("Cyberpunk 2077")
 
-            assert "Looking for a game Cyberpunk 2077" in result
-            assert "Cyberpunk 2077 (PC, PlayStation 5)" in result
+            assert "Cyberpunk 2077" in str(result)
+            assert "PC" in str(result)
+            assert "PlayStation 5" in str(result)
 
     @pytest.mark.asyncio
     async def test_multiple_games_search_success(self):
@@ -285,9 +216,10 @@ class TestSearchGame:
         with patch("main.make_jewel_request", return_value=mock_games_data):
             result = await search_game("Cyberpunk 2077, Witcher 3")
 
-            assert "Looking for a game Cyberpunk 2077, Witcher 3" in result
-            assert "Cyberpunk 2077 (PC)" in result
-            assert "The Witcher 3 (Steam)" in result
+            assert "Cyberpunk 2077" in str(result)
+            assert "The Witcher 3" in str(result)
+            assert "PC" in str(result)
+            assert "Steam" in str(result)
 
     @pytest.mark.asyncio
     async def test_search_query_normalization(self):
@@ -308,49 +240,17 @@ class TestSearchGame:
     @pytest.mark.asyncio
     async def test_search_api_failure(self):
         """Test handling when API request fails."""
-        with patch("main.make_jewel_request", return_value=None):
+        with patch("httpx.AsyncClient.get", side_effect=httpx.ConnectError):
             result = await search_game("Some Game")
 
-            assert result == "Unable to fetch games or no games found."
+            assert "Failed to make request" in result
 
     @pytest.mark.asyncio
     async def test_empty_games_result(self):
         """Test handling when no games are found."""
         with patch("main.make_jewel_request", return_value=[]):
             result = await search_game("Nonexistent Game")
-
-            assert "Looking for a game Nonexistent Game" in result
-            assert "Games found:" in result
-            # Should not contain any game entries
-            assert "- " not in result.split("Games found:")[1]
-
-    @pytest.mark.asyncio
-    async def test_game_with_no_platforms(self):
-        """Test handling of game with empty platforms list."""
-        mock_games_data = [{"name": "Test Game", "platforms_meta_data": []}]
-
-        with patch("main.make_jewel_request", return_value=mock_games_data):
-            result = await search_game("Test Game")
-
-            assert "Test Game ()" in result
-
-    @pytest.mark.asyncio
-    async def test_game_with_missing_platform_name(self):
-        """Test handling of platform metadata with missing name."""
-        mock_games_data = [
-            {
-                "name": "Test Game",
-                "platforms_meta_data": [
-                    {"platform": {}},  # Missing 'name' key
-                    {"platform": {"name": "PC"}},
-                ],
-            }
-        ]
-
-        with patch("main.make_jewel_request", return_value=mock_games_data):
-            # This will currently fail due to the bug in format_games_list
-            with pytest.raises(TypeError):
-                await search_game("TestGame")  # Single word to avoid splitting
+            assert result == []
 
     @pytest.mark.asyncio
     async def test_correct_api_url_construction(self):
@@ -422,8 +322,10 @@ class TestIntegration:
             result = await search_game("Final Fantasy XIV")
 
             # Verify the complete flow
-            assert "Looking for a game Final Fantasy XIV" in result
-            assert "Final Fantasy XIV (PC, PlayStation 4, PlayStation 5)" in result
+            assert "Final Fantasy XIV" in str(result)
+            assert "PC" in str(result)
+            assert "PlayStation 4" in str(result)
+            assert "PlayStation 5" in str(result)
 
             # Verify the API was called correctly - 3+ words get filtered
             call_args = mock_client.return_value.__aenter__.return_value.get.call_args

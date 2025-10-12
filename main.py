@@ -1,4 +1,3 @@
-import logging
 import os
 from typing import Any
 
@@ -14,7 +13,7 @@ JEWEL_API_TOKEN = os.getenv("JEWEL_API_TOKEN")
 USER_AGENT = "jewel-mcp-app/1.0"
 
 
-async def make_jewel_request(url: str) -> dict[str, Any] | None:
+async def make_jewel_request(url: str) -> list[dict[str, Any]]:
     """Make a request to the Jewel API with proper error handling."""
     headers = {
         "User-Agent": USER_AGENT,
@@ -26,8 +25,8 @@ async def make_jewel_request(url: str) -> dict[str, Any] | None:
             response = await client.get(url, headers=headers, timeout=30.0)
             response.raise_for_status()
             return response.json()
-        except Exception:
-            return None
+        except Exception as e:
+            raise RuntimeError("Failed to make request to the Jewel API") from e
 
 
 async def normalize_query(query: str) -> list[str]:
@@ -62,28 +61,10 @@ async def normalize_query(query: str) -> list[str]:
     return list(set(keywords))
 
 
-async def format_games_list(query: str, games: list[dict[str, Any]]) -> str:
-    games_fmt = f"""
-    Looking for a game {query}.
-
-    Games found:"""
-
-    for game in games:
-        platforms = ", ".join(
-            [
-                platform.get("platform", {}).get("name")
-                for platform in game["platforms_meta_data"]
-            ]
-        )
-        games_fmt += f"\n- {game['name']} ({platforms})"
-
-    return games_fmt
-
-
 @mcp.tool
-async def search_game(query: str) -> str:
+async def search_game(query: str) -> list[dict[str, Any]] | str:
     """Search for a game on the Jewel database.
-    Will return a list of matching games with platforms on which the game is already owned.
+    Will return a JSON list of matching games with platforms on which the game is already owned.
 
     Args:
         query: The search query with at least a part of the searched game name.
@@ -99,14 +80,11 @@ async def search_game(query: str) -> str:
     """
     search_query = ",".join(await normalize_query(query))
 
-    url = f"{JEWEL_API_BASE}/games/?search={search_query}"
-    games_results = await make_jewel_request(url)
-    if games_results is None:
-        return "Unable to fetch games or no games found."
-    else:
-        logging.info(games_results)
-
-    return await format_games_list(query, games_results)
+    url: str = f"{JEWEL_API_BASE}/games/?search={search_query}"
+    try:
+        return await make_jewel_request(url)
+    except RuntimeError as e:
+        return str(e)
 
 
 if __name__ == "__main__":
