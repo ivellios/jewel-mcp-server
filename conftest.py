@@ -1,5 +1,5 @@
 import os
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -42,3 +42,12 @@ def sample_game_data():
 def empty_platform_game_data():
     """Sample game data with empty platforms for testing edge cases."""
     return [{"name": "Test Game No Platforms", "platforms_meta_data": []}]
+
+
+@pytest.fixture
+def mock_context():
+    """Mock FastMCP Context for testing."""
+    context = AsyncMock()
+    context.info = AsyncMock()
+    context.error = AsyncMock()
+    return context
