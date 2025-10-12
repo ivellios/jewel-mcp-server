@@ -12,10 +12,24 @@ from main import (
     normalize_query,
 )
 
-# Import the decorated function and extract the underlying function
-from main import search_game as search_game_tool
+# Import the decorated functions and extract the underlying functions
+from main import (
+    add_game as add_game_tool,
+)
+from main import (
+    get_platforms as get_platforms_tool,
+)
+from main import (
+    get_vendors as get_vendors_tool,
+)
+from main import (
+    search_game as search_game_tool,
+)
 
 search_game = search_game_tool.fn
+get_vendors = get_vendors_tool.fn
+get_platforms = get_platforms_tool.fn
+add_game = add_game_tool.fn
 
 
 class TestMakeJewelRequest:
@@ -117,6 +131,130 @@ class TestMakeJewelRequest:
 
             with pytest.raises(RuntimeError):
                 await make_jewel_request("https://test-api.com/games", mock_context)
+
+    @pytest.mark.asyncio
+    async def test_successful_post_request(self, mock_context):
+        """Test successful POST API request."""
+        mock_response_data = {"id": 1, "name": "test_game"}
+        test_data = {"name": "test_game", "platform": "PC"}
+
+        with patch("httpx.AsyncClient") as mock_client:
+            mock_response = MagicMock()
+            mock_response.json.return_value = mock_response_data
+            mock_response.raise_for_status.return_value = None
+
+            mock_client.return_value.__aenter__.return_value.post = AsyncMock(
+                return_value=mock_response
+            )
+
+            result = await make_jewel_request(
+                "https://test-api.com/games",
+                mock_context,
+                method="post",
+                data=test_data,
+            )
+
+            assert result == mock_response_data
+            mock_client.return_value.__aenter__.return_value.post.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_post_request_with_correct_headers(self, mock_context):
+        """Test that POST request includes correct headers."""
+        test_data = {"name": "test_game"}
+
+        with patch("httpx.AsyncClient") as mock_client:
+            mock_response = MagicMock()
+            mock_response.json.return_value = {}
+            mock_response.raise_for_status.return_value = None
+
+            mock_client.return_value.__aenter__.return_value.post = AsyncMock(
+                return_value=mock_response
+            )
+
+            await make_jewel_request(
+                "https://test-api.com/games",
+                mock_context,
+                method="post",
+                data=test_data,
+            )
+
+            call_args = mock_client.return_value.__aenter__.return_value.post.call_args
+            headers = call_args[1]["headers"]
+
+            assert headers["User-Agent"] == USER_AGENT
+            assert headers["Accept"] == "application/json"
+            assert headers["Authorization"] == f"Bearer {JEWEL_API_TOKEN}"
+
+    @pytest.mark.asyncio
+    async def test_post_request_includes_json_data(self, mock_context):
+        """Test that POST request includes JSON data payload."""
+        test_data = {"name": "test_game", "platform": "PC", "price": 59.99}
+
+        with patch("httpx.AsyncClient") as mock_client:
+            mock_response = MagicMock()
+            mock_response.json.return_value = {}
+            mock_response.raise_for_status.return_value = None
+
+            mock_client.return_value.__aenter__.return_value.post = AsyncMock(
+                return_value=mock_response
+            )
+
+            await make_jewel_request(
+                "https://test-api.com/games",
+                mock_context,
+                method="post",
+                data=test_data,
+            )
+
+            call_args = mock_client.return_value.__aenter__.return_value.post.call_args
+            assert call_args[1]["json"] == test_data
+
+    @pytest.mark.asyncio
+    async def test_post_request_timeout(self, mock_context):
+        """Test that POST request includes proper timeout."""
+        test_data = {"name": "test_game"}
+
+        with patch("httpx.AsyncClient") as mock_client:
+            mock_response = MagicMock()
+            mock_response.json.return_value = {}
+            mock_response.raise_for_status.return_value = None
+
+            mock_client.return_value.__aenter__.return_value.post = AsyncMock(
+                return_value=mock_response
+            )
+
+            await make_jewel_request(
+                "https://test-api.com/games",
+                mock_context,
+                method="post",
+                data=test_data,
+            )
+
+            call_args = mock_client.return_value.__aenter__.return_value.post.call_args
+            assert call_args[1]["timeout"] == 30.0
+
+    @pytest.mark.asyncio
+    async def test_post_http_error(self, mock_context):
+        """Test handling of HTTP errors in POST request."""
+        test_data = {"name": "test_game"}
+
+        with patch("httpx.AsyncClient") as mock_client:
+            mock_response = MagicMock()
+            mock_response.raise_for_status.side_effect = httpx.HTTPStatusError(
+                "Bad request", request=MagicMock(), response=MagicMock()
+            )
+
+            mock_client.return_value.__aenter__.return_value.post = AsyncMock(
+                return_value=mock_response
+            )
+
+            with pytest.raises(RuntimeError):
+                await make_jewel_request(
+                    "https://test-api.com/games",
+                    mock_context,
+                    method="post",
+                    data=test_data,
+                )
 
 
 class TestNormalizeQuery:
@@ -279,6 +417,270 @@ class TestSearchGame:
             search_params = url.split("search=")[1]
             keywords = search_params.split(",")
             assert set(keywords) == {"Legend", "Zelda"}
+
+
+class TestGetVendors:
+    """Test the get_vendors MCP tool function."""
+
+    @pytest.mark.asyncio
+    async def test_get_vendors_success(self, mock_context):
+        """Test successful vendor retrieval."""
+        mock_vendors_data = [
+            {"id": 1, "name": "Steam"},
+            {"id": 2, "name": "GOG"},
+            {"id": 3, "name": "Epic Games Store"},
+        ]
+
+        with patch("main.make_jewel_request", return_value=mock_vendors_data):
+            result = await get_vendors(mock_context)
+
+            assert result == ["Steam", "GOG", "Epic Games Store"]
+
+    @pytest.mark.asyncio
+    async def test_get_vendors_returns_name_list(self, mock_context):
+        """Test that get_vendors extracts only names from vendor objects."""
+        mock_vendors_data = [
+            {"id": 1, "name": "Vendor A", "other_field": "value"},
+            {"id": 2, "name": "Vendor B", "other_field": "value"},
+        ]
+
+        with patch("main.make_jewel_request", return_value=mock_vendors_data):
+            result = await get_vendors(mock_context)
+
+            assert isinstance(result, list)
+            assert all(isinstance(name, str) for name in result)
+            assert result == ["Vendor A", "Vendor B"]
+
+    @pytest.mark.asyncio
+    async def test_get_vendors_empty_list(self, mock_context):
+        """Test handling empty vendor list."""
+        with patch("main.make_jewel_request", return_value=[]):
+            result = await get_vendors(mock_context)
+
+            assert result == []
+
+    @pytest.mark.asyncio
+    async def test_get_vendors_api_failure(self, mock_context):
+        """Test error handling when API request fails."""
+        with patch(
+            "main.make_jewel_request", side_effect=RuntimeError("API connection failed")
+        ):
+            result = await get_vendors(mock_context)
+
+            assert isinstance(result, str)
+            assert "API connection failed" in result
+
+    @pytest.mark.asyncio
+    async def test_get_vendors_correct_url(self, mock_context):
+        """Test that the correct API URL is constructed."""
+        with patch("main.make_jewel_request", return_value=[]) as mock_request:
+            await get_vendors(mock_context)
+
+            expected_url = f"{JEWEL_API_BASE}/vendors/"
+            mock_request.assert_called_once_with(expected_url, ctx=mock_context)
+
+
+class TestGetPlatforms:
+    """Test the get_platforms MCP tool function."""
+
+    @pytest.mark.asyncio
+    async def test_get_platforms_success(self, mock_context):
+        """Test successful platform retrieval."""
+        mock_platforms_data = [
+            {"id": 1, "name": "PC"},
+            {"id": 2, "name": "PlayStation 5"},
+            {"id": 3, "name": "Xbox Series X"},
+        ]
+
+        with patch("main.make_jewel_request", return_value=mock_platforms_data):
+            result = await get_platforms(mock_context)
+
+            assert result == ["PC", "PlayStation 5", "Xbox Series X"]
+
+    @pytest.mark.asyncio
+    async def test_get_platforms_returns_name_list(self, mock_context):
+        """Test that get_platforms extracts only names from platform objects."""
+        mock_platforms_data = [
+            {"id": 1, "name": "Platform A", "other_field": "value"},
+            {"id": 2, "name": "Platform B", "other_field": "value"},
+        ]
+
+        with patch("main.make_jewel_request", return_value=mock_platforms_data):
+            result = await get_platforms(mock_context)
+
+            assert isinstance(result, list)
+            assert all(isinstance(name, str) for name in result)
+            assert result == ["Platform A", "Platform B"]
+
+    @pytest.mark.asyncio
+    async def test_get_platforms_empty_list(self, mock_context):
+        """Test handling empty platform list."""
+        with patch("main.make_jewel_request", return_value=[]):
+            result = await get_platforms(mock_context)
+
+            assert result == []
+
+    @pytest.mark.asyncio
+    async def test_get_platforms_api_failure(self, mock_context):
+        """Test error handling when API request fails."""
+        with patch(
+            "main.make_jewel_request", side_effect=RuntimeError("API connection failed")
+        ):
+            result = await get_platforms(mock_context)
+
+            assert isinstance(result, str)
+            assert "API connection failed" in result
+
+    @pytest.mark.asyncio
+    async def test_get_platforms_correct_url(self, mock_context):
+        """Test that the correct API URL is constructed."""
+        with patch("main.make_jewel_request", return_value=[]) as mock_request:
+            await get_platforms(mock_context)
+
+            expected_url = f"{JEWEL_API_BASE}/platforms/"
+            mock_request.assert_called_once_with(expected_url, ctx=mock_context)
+
+
+class TestAddGame:
+    """Test the add_game MCP tool function."""
+
+    @pytest.mark.asyncio
+    async def test_add_game_success(self, mock_context):
+        """Test successful game addition and search result return."""
+        mock_add_response = {"id": 1, "name": "New Game"}
+        mock_search_response = [
+            {
+                "name": "New Game",
+                "platforms_meta_data": [{"platform": {"name": "PC"}}],
+            }
+        ]
+
+        with patch("main.make_jewel_request", return_value=mock_add_response):
+            with patch("main.search_game_in_db", return_value=mock_search_response):
+                result = await add_game("New Game", "PC", "Steam", 59.99, mock_context)
+
+                assert result == mock_search_response
+                assert "New Game" in str(result)
+
+    @pytest.mark.asyncio
+    async def test_add_game_with_all_parameters(self, mock_context):
+        """Test that all parameters are passed correctly to the API."""
+        mock_response = {"id": 1}
+
+        with patch(
+            "main.make_jewel_request", return_value=mock_response
+        ) as mock_request:
+            with patch("main.search_game_in_db", return_value=[]):
+                await add_game("Test Game", "PlayStation 5", "PSN", 69.99, mock_context)
+
+                # Verify the POST request was made with correct parameters
+                assert mock_request.call_count >= 1
+                call_args = mock_request.call_args
+
+                # Check the data payload
+                assert call_args[1]["data"] == {
+                    "name": "Test Game",
+                    "platform_name": "PlayStation 5",
+                    "vendor_name": "PSN",
+                    "price": 69.99,
+                }
+                assert call_args[1]["method"] == "post"
+
+    @pytest.mark.asyncio
+    async def test_add_game_returns_search_result(self, mock_context):
+        """Test that add_game returns search results after adding."""
+        mock_add_response = {"id": 1}
+        mock_search_response = [
+            {"name": "Cyberpunk 2077", "platforms_meta_data": []},
+        ]
+
+        with patch("main.make_jewel_request", return_value=mock_add_response):
+            with patch(
+                "main.search_game_in_db", return_value=mock_search_response
+            ) as mock_search:
+                result = await add_game(
+                    "Cyberpunk 2077", "PC", "GOG", 29.99, mock_context
+                )
+
+                # Verify search was called with the game name
+                mock_search.assert_called_once_with("Cyberpunk 2077", ctx=mock_context)
+                assert result == mock_search_response
+
+    @pytest.mark.asyncio
+    async def test_add_game_api_failure(self, mock_context):
+        """Test error handling when POST request fails."""
+        with patch(
+            "main.make_jewel_request",
+            side_effect=RuntimeError("Failed to add game"),
+        ):
+            result = await add_game("Test Game", "PC", "Steam", 59.99, mock_context)
+
+            assert isinstance(result, str)
+            assert "Failed to add game" in result
+
+    @pytest.mark.asyncio
+    async def test_add_game_search_failure(self, mock_context):
+        """Test error handling when subsequent search fails."""
+        mock_add_response = {"id": 1}
+
+        with patch("main.make_jewel_request", return_value=mock_add_response):
+            with patch(
+                "main.search_game_in_db",
+                return_value="Failed to make request to the Jewel API",
+            ):
+                # When search fails, it returns an error string
+                result = await add_game("Test Game", "PC", "Steam", 59.99, mock_context)
+
+                assert isinstance(result, str)
+                assert "Failed to make request" in result
+
+    @pytest.mark.asyncio
+    async def test_add_game_correct_url_and_method(self, mock_context):
+        """Test that POST method is used with correct URL."""
+        mock_response = {"id": 1}
+
+        with patch(
+            "main.make_jewel_request", return_value=mock_response
+        ) as mock_request:
+            with patch("main.search_game_in_db", return_value=[]):
+                await add_game("Test Game", "PC", "Steam", 59.99, mock_context)
+
+                # Verify the correct URL was used
+                expected_url = f"{JEWEL_API_BASE}/games/"
+                call_args = mock_request.call_args
+                assert call_args[0][0] == expected_url
+                assert call_args[1]["method"] == "post"
+
+    @pytest.mark.asyncio
+    async def test_add_game_with_special_characters(self, mock_context):
+        """Test adding game with special characters in name."""
+        mock_add_response = {"id": 1}
+        mock_search_response = [{"name": "Game: Special Edition"}]
+
+        with patch("main.make_jewel_request", return_value=mock_add_response):
+            with patch("main.search_game_in_db", return_value=mock_search_response):
+                result = await add_game(
+                    "Game: Special Edition", "PC", "Steam", 39.99, mock_context
+                )
+
+                assert result == mock_search_response
+
+    @pytest.mark.asyncio
+    async def test_add_game_with_zero_price(self, mock_context):
+        """Test adding a free game (price = 0)."""
+        mock_add_response = {"id": 1}
+        mock_search_response = [{"name": "Free Game"}]
+
+        with patch(
+            "main.make_jewel_request", return_value=mock_add_response
+        ) as mock_request:
+            with patch("main.search_game_in_db", return_value=mock_search_response):
+                result = await add_game("Free Game", "PC", "Epic", 0.0, mock_context)
+
+                # Verify price of 0.0 is passed correctly
+                call_args = mock_request.call_args
+                assert call_args[1]["data"]["price"] == 0.0
+                assert result == mock_search_response
 
 
 class TestEnvironmentVariables:
